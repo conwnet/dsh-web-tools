@@ -1,0 +1,44 @@
+{
+  "name": "dsh-web-tools",
+  "version": "0.0.1",
+  "description": "DeepSeek web search and fetch from the command line or an MCP client over HTTP and stdio.",
+  "license": "MIT",
+  "repository": "github:conwnet/dsh-web-tools",
+  "type": "module",
+  "imports": {
+    "#package.json": "./package.json"
+  },
+  "bin": {
+    "dsh-web-tools": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "cli": "tsx src/cli.ts",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "lint": "eslint .",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@babel/core": "^8.1.5",
+    "@babel/eslint-parser": "^8.1.5",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@stylistic/eslint-plugin": "^6.1.0",
+    "@types/node": "^22.19.11",
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
+    "typescript": "~7.0.2",
+    "wrangler": "^4.171.1"
+  }
+}
