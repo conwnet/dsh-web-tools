@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { contentNotice, post, truncateText, withTimeout } from './shared.js';
 
 export const defaultFetchTextChars = 200_000;
-const fetchFooter = '\n\n(Content truncated. Fetch a more specific URL or section for the full text.)';
+const fetchFooter = '\n\n(Content truncated.)';
 
 export const fetchInput = z.object({
   url: z.string().regex(/\S/u, 'Provide a non-empty URL.').describe('The page URL to send to DeepSeek.'),
@@ -11,7 +11,6 @@ export const fetchInput = z.object({
 });
 const fetchOutput = z.object({
   url: z.string(),
-  statusCode: z.literal(200),
   body: z.object({ kind: z.literal('text'), content: z.string() }),
   truncated: z.boolean(),
 });
@@ -24,12 +23,12 @@ export async function webFetch(
   const page = await post('fetch', apiKey, { url }, withTimeout(30_000, signal), fetchResponse);
   const truncated = max_chars !== undefined && page.content.length > max_chars;
   const content = truncated ? truncateText(page.content, max_chars) : page.content;
-  return { url, statusCode: 200, body: { kind: 'text', content }, truncated };
+  return { url, body: { kind: 'text', content }, truncated };
 }
 
 function formatFetchResult(page: z.infer<typeof fetchOutput>): string {
   const markdown = page.body.content.slice(0, defaultFetchTextChars);
-  const text = `Fetched ${page.url} (HTTP ${page.statusCode})\n\n${contentNotice}\n\n${markdown}`;
+  const text = `Fetched ${page.url}\n\n${contentNotice}\n\n${markdown}`;
   return page.truncated || text.length > defaultFetchTextChars
     ? truncateText(text, defaultFetchTextChars - fetchFooter.length) + fetchFooter
     : text;

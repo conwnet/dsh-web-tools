@@ -10,21 +10,56 @@ export function createServer(apiKey: string): McpServer {
   return server;
 }
 
-export default {
-  fetch(request: Request): Response | Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname !== '/mcp') return new Response('Not found', { status: 404 });
+function handleMcpRequest(request: Request): Response | Promise<Response> {
+  const apiKey = request.headers.get('X-DeepSeek-API-Key')?.trim();
+  if (!apiKey) {
+    return new Response('The X-DeepSeek-API-Key header is required.', {
+      status: 401,
+      headers: { 'WWW-Authenticate': 'ApiKey realm="DeepSeek"' },
+    });
+  }
+  return createMcpHandler(() => createServer(apiKey)).fetch(request);
+}
 
+function allowCors(handler: typeof handleMcpRequest) {
+  const headers = new Headers({ Vary: 'Origin' });
+
+  return async (request: Request): Promise<Response> => {
     const origin = request.headers.get('Origin');
-    if (origin !== null && origin !== url.origin) return new Response('Forbidden origin', { status: 403 });
 
-    const apiKey = request.headers.get('X-DeepSeek-API-Key')?.trim();
-    if (!apiKey) {
-      return new Response('Supply your DeepSeek API key in X-DeepSeek-API-Key.', {
-        status: 401,
-        headers: { 'WWW-Authenticate': 'ApiKey realm="DeepSeek"' },
-      });
+    if (request.method === 'OPTIONS') {
+      headers.set('Access-Control-Allow-Origin', origin || '*');
+      headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      const requestHeaders = request.headers.get('Access-Control-Request-Headers');
+      if (requestHeaders) headers.set('Access-Control-Allow-Headers', requestHeaders);
+      headers.append('Vary', 'Access-Control-Request-Headers');
+      return new Response(null, { status: 204, headers });
     }
-    return createMcpHandler(() => createServer(apiKey)).fetch(request);
+
+    if (origin) {
+      headers.set('Access-Control-Allow-Origin', origin);
+      headers.set(
+        'Access-Control-Expose-Headers',
+        'Allow, MCP-Protocol-Version, MCP-Session-Id, WWW-Authenticate'
+      );
+    }
+
+    const response = await handler(request);
+    headers.forEach((value, name) => {
+      if (name === 'vary') response.headers.append(name, value);
+      else response.headers.set(name, value);
+    });
+    return response;
+  };
+}
+
+export default {
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname !== '/mcp') {
+      return new Response('Not found', { status: 404 });
+    }
+
+    return allowCors(handleMcpRequest)(request);
   },
 };

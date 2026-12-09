@@ -100,8 +100,10 @@ export function registerSearchTool(server: McpServer, apiKey: string): void {
     annotations: { readOnlyHint: true, openWorldHint: true },
   }, async (input, ctx) => {
     const result = await webSearch(apiKey, input, ctx.mcpReq.signal);
-    const list = (result.sources.length ? 'Sources:\n' : '') + formatSearchResult(result);
-    const text = [contentNotice, list, 'Cite the relevant URLs above as markdown links in your answer.'].join('\n\n');
+    const list = formatSearchResult(result);
+    const text = result.sources.length
+      ? [contentNotice, `Sources:\n${list}`, 'Cite the relevant URLs above as markdown links in your answer.'].join('\n\n')
+      : list;
     return { content: [{ type: 'text', text }], structuredContent: result };
   });
 }

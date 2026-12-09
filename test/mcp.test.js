@@ -12,12 +12,13 @@ void globalThis.fetch;
 
 const endpoint = new URL('https://mcp.example/mcp');
 const identity = { name: 'test-client', version: '1.0.0' };
+const clientOrigin = 'https://client.example';
 
-async function connectHttp(t, key) {
+async function connectHttp(t, key, headers = {}) {
   const client = new Client(identity, { versionNegotiation: { mode: 'auto' } });
   t.after(() => client.close());
   await client.connect(new StreamableHTTPClientTransport(endpoint, {
-    requestInit: { headers: { 'X-DeepSeek-API-Key': key } },
+    requestInit: { headers: { ...headers, 'X-DeepSeek-API-Key': key } },
     fetch: (url, init) => server.fetch(new Request(url, init)),
   }));
   return client;
@@ -47,7 +48,7 @@ test('HTTP searches use the caller\'s key and merge unique sources by rank', asy
       url: `https://example.com/${id}`, title: id, snippet: 'short', summary: 'a\nsummary', date: '2026-10-01',
     })) });
   });
-  const alice = await connectHttp(t, 'alice-key');
+  const alice = await connectHttp(t, 'alice-key', { Origin: clientOrigin });
   const bob = await connectHttp(t, 'bob-key');
   const [first, second] = await Promise.all([
     alice.callTool({ name: 'web_search', arguments: { queries: ['first', 'second', 'first'], ori_question: originalQuestion } }),
@@ -149,19 +150,19 @@ test('fetch keeps full structured Markdown, bounds rendered text and reports ups
   });
   const call = (options = {}) => client.callTool({ name: 'web_fetch', arguments: { url: pageUrl, ...options } });
   const page = await call();
-  assert.equal(page.structuredContent.url, pageUrl);
-  assert.equal(page.structuredContent.body.kind, 'text');
-  assert.equal(page.structuredContent.truncated, false);
-  assert.equal(page.structuredContent.body.content, markdown);
+  assert.deepEqual(page.structuredContent, {
+    url: pageUrl, body: { kind: 'text', content: markdown }, truncated: false,
+  });
   const text = page.content[0].text;
+  assert.ok(text.startsWith(`Fetched ${pageUrl}\n\n`));
   assert.ok(text.length >= 199_999 && text.length <= 200_000);
   assert.ok(text.isWellFormed());
-  assert.match(text, /Content truncated\./);
+  assert.ok(text.endsWith('(Content truncated.)'));
   response = Response.json({ content: markdown });
   const limited = await call({ max_chars: 3 });
   assert.equal(limited.structuredContent.truncated, true);
   assert.equal(limited.structuredContent.body.content, '🐋');
-  assert.match(limited.content[0].text, /Content truncated\./);
+  assert.ok(limited.content[0].text.endsWith('(Content truncated.)'));
   response = Response.json({ error: { message: 'Rate limit exceeded for fetch-key' } }, { status: 429 });
   const failed = await call();
   assert.equal(failed.isError, true);
@@ -180,9 +181,26 @@ test('fetch keeps full structured Markdown, bounds rendered text and reports ups
   assert.doesNotMatch(gateway.content[0].text, /fetch-key/);
 });
 
-test('HTTP rejects missing keys, foreign origins and invalid tool arguments before searching', async t => {
+test('HTTP allows cross-origin MCP requests and requires an API key', async () => {
+  const preflight = await server.fetch(new Request(endpoint, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: clientOrigin,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'x-deepseek-api-key',
+    },
+  }));
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), clientOrigin);
+  assert.match(preflight.headers.get('Access-Control-Allow-Headers'), /\bx-deepseek-api-key\b/i);
+
+  const response = await server.fetch(new Request(endpoint, { method: 'POST', headers: { Origin: clientOrigin } }));
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), clientOrigin);
+});
+
+test('HTTP rejects missing keys and invalid tool arguments before searching', async t => {
   assert.equal((await server.fetch(new Request(endpoint))).status, 401);
-  assert.equal((await server.fetch(new Request(endpoint, { headers: { Origin: 'https://other.example' } }))).status, 403);
   assert.equal((await server.fetch(new Request(new URL('/', endpoint)))).status, 404);
   const client = await connectHttp(t, 'validation-key');
   const upstream = t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -201,6 +219,7 @@ test('HTTP rejects missing keys, foreign origins and invalid tool arguments befo
   assert.equal(upstream.mock.callCount(), 0);
   const empty = await client.callTool({ name: 'web_search', arguments: { queries: ['🐋'.repeat(128)] } });
   assert.deepEqual(empty.structuredContent, { sources: [], truncated: false });
+  assert.equal(empty.content[0].text, 'No results found.');
   const bare = await client.callTool({ name: 'web_fetch', arguments: { url: 'example.com' } });
   assert.equal(bare.isError, true);
   assert.match(bare.content[0].text, /HTTP 400.*HTTP or HTTPS URL/);
