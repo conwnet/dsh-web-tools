@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-tools",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "DeepSeek web search and fetch from the command line or an MCP client over HTTP and stdio.",
   "license": "MIT",
   "repository": "github:conwnet/dsh-web-tools",

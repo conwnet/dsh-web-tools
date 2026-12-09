@@ -35,7 +35,7 @@ The CLI requires Node.js 20.10 or later.
 export DEEPSEEK_API_KEY='<your DeepSeek API key>'
 
 npx dsh-web-tools search 'DeepSeek Search API'
-npx dsh-web-tools fetch 'https://deepseek.com/' > page.md
+npx dsh-web-tools fetch 'https://www.deepseek.com/' > page.md
 ```
 
 Add `--json` for structured output. See `npx dsh-web-tools --help` for all options.
